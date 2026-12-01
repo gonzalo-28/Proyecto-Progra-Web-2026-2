@@ -1,12 +1,15 @@
 // src/components/features/operation/blocks/useBlockPreview.js
 
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import * as blockService from '../../../../services/blockService';
 import { countDays, isISODate } from '../../../../utils/dates';
 import { ALCANCE_BLOQUEO, MAX_DIAS_BLOQUEO } from '../../../../utils/reglasOperacion';
 
+const PREVIEW_SIN_BLOQUES = { dias: [], bloques: [], afectadas: [], bloqueIds: [], sinBloques: true };
+
 /**
- * Vista previa del bloqueo mientras se llena el formulario.
+ * Vista previa del bloqueo mientras se llena el formulario. Se pide al API
+ * (GET /bloqueos/preview) cada vez que cambian el espacio, las fechas o los bloques.
  * Devuelve null si todavía no hay espacio o el rango de fechas no es válido.
  *
  * Con "Rango horario" y ninguna hora marcada no se bloquea nada: la vista
@@ -16,7 +19,8 @@ import { ALCANCE_BLOQUEO, MAX_DIAS_BLOQUEO } from '../../../../utils/reglasOpera
  * @returns {{ dias, bloques, afectadas, bloqueIds, sinBloques } | null}
  */
 export default function useBlockPreview({ espacioId, desde, hasta, alcance, bloqueIds }) {
-  return useMemo(() => {
+  // Qué hay que consultar (o null si el formulario todavía no alcanza).
+  const consulta = useMemo(() => {
     const rangoValido =
       isISODate(desde) &&
       isISODate(hasta) &&
@@ -25,12 +29,32 @@ export default function useBlockPreview({ espacioId, desde, hasta, alcance, bloq
     if (!espacioId || !rangoValido) return null;
 
     const esRango = alcance === ALCANCE_BLOQUEO.rango;
-    if (esRango && bloqueIds.length === 0) {
-      return { dias: [], bloques: [], afectadas: [], bloqueIds: [], sinBloques: true };
-    }
-
-    const elegidos = esRango ? bloqueIds : [];
-    const preview = blockService.previsualizarBloqueo({ espacioId, desde, hasta, bloqueIds: elegidos });
-    return { ...preview, bloqueIds: elegidos, sinBloques: false };
+    if (esRango && bloqueIds.length === 0) return { sinBloques: true };
+    return { espacioId, desde, hasta, bloqueIds: esRango ? bloqueIds : [] };
   }, [espacioId, desde, hasta, alcance, bloqueIds]);
+
+  const clave = consulta && !consulta.sinBloques ? JSON.stringify(consulta) : null;
+  const [resultado, setResultado] = useState({ clave: null, preview: null });
+
+  useEffect(() => {
+    if (!clave) return undefined;
+    let vigente = true;
+    const datos = JSON.parse(clave);
+    blockService
+      .previsualizarBloqueo(datos)
+      .then((preview) => {
+        if (vigente) setResultado({ clave, preview: { ...preview, bloqueIds: datos.bloqueIds, sinBloques: false } });
+      })
+      .catch(() => {
+        if (vigente) setResultado({ clave, preview: null });
+      });
+    return () => {
+      vigente = false;
+    };
+  }, [clave]);
+
+  if (!consulta) return null;
+  if (consulta.sinBloques) return PREVIEW_SIN_BLOQUES;
+  // Mientras llega la respuesta nueva se sigue mostrando la anterior (sin parpadeo).
+  return resultado.preview;
 }

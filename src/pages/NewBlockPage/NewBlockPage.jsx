@@ -5,7 +5,7 @@
 // reservas que se cancelarán (derecha) comparten el estado de useBlockForm;
 // abajo, la lista de bloqueos vigentes.
 
-import { useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import ContentLayout from '../../components/layout/ContentLayout/ContentLayout';
 import PageHeader from '../../components/ui/PageHeader/PageHeader';
@@ -29,8 +29,27 @@ export default function NewBlockPage() {
 
   const form = useBlockForm(hoy);
   const preview = useBlockPreview(form.values);
-  const espacioOptions = useMemo(() => obtenerEspaciosDeSede(sedeId), [sedeId]);
-  const bloques = useMemo(() => obtenerBloquesHorarios(), []);
+
+  // Espacios de la sede y bloques horarios: vienen del API.
+  const [espacioOptions, setEspacioOptions] = useState([]);
+  const [bloques, setBloques] = useState([]);
+  const [errorCarga, setErrorCarga] = useState(null);
+
+  useEffect(() => {
+    let vigente = true;
+    Promise.all([obtenerEspaciosDeSede(sedeId), obtenerBloquesHorarios()])
+      .then(([espacios, listaBloques]) => {
+        if (!vigente) return;
+        setEspacioOptions(espacios);
+        setBloques(listaBloques);
+      })
+      .catch((err) => {
+        if (vigente) setErrorCarga(err.message || 'No se pudieron cargar los espacios y los bloques horarios.');
+      });
+    return () => {
+      vigente = false;
+    };
+  }, [sedeId]);
 
   const [enviando, setEnviando] = useState(false);
   const [aviso, setAviso] = useState(null); // { variant, text }
@@ -70,6 +89,12 @@ export default function NewBlockPage() {
   return (
     <ContentLayout screen="manager">
       <PageHeader title={titulo} />
+
+      {errorCarga && (
+        <Alert variant="error" className={styles.alert}>
+          {errorCarga}
+        </Alert>
+      )}
 
       {aviso && (
         <Alert variant={aviso.variant} onClose={() => setAviso(null)} className={styles.alert}>

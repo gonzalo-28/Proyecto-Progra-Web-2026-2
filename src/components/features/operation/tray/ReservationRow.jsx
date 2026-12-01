@@ -22,8 +22,9 @@ const TRAY_COLUMNS = 7;
  */
 export default function ReservationRow({ reserva }) {
   const { now, expandedId, toggleExpanded, reservaEnfocada } = useDailyTray();
-  const isExpanded = expandedId === reserva.id;
-  const isFocused = reservaEnfocada === reserva.id;
+  // Los ids del API son números; el de la URL (?reserva=17) llega como texto.
+  const isExpanded = String(expandedId) === String(reserva.id);
+  const isFocused = String(reservaEnfocada) === String(reserva.id);
   const detailId = `detalle-${reserva.id}`;
   const rowRef = useRef(null);
 
