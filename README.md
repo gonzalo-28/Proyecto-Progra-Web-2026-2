@@ -37,7 +37,7 @@ npm run dev
 
 Abre **http://localhost:5173** en el navegador.
 
-La app necesita el API corriendo. En local, levántalo desde su repositorio ([instrucciones en su README](https://github.com/benjaminmendozagutierrez872-collab/Proyecto-Programa-Web-2026-2-API)): por defecto queda en `http://localhost:3005`, que es la URL que usa `src/services/api.js` si no se define `VITE_API_URL`. Para usar otra URL, copia `.env.example` como `.env.local` y cámbiala.
+Por defecto, `src/services/api.js` usa el API desplegado en Vercel (https://proyecto-programa-web-2026-2-api.vercel.app). Para probar con tu backend local ([instrucciones en su README](https://github.com/benjaminmendozagutierrez872-collab/Proyecto-Programa-Web-2026-2-API)), copia `.env.example` como `.env.local`: así la web llama a `http://localhost:3005`.
 
 Comandos:
 
@@ -113,7 +113,7 @@ Reglas que sigue el código:
 ## Despliegue en Vercel
 
 1. En Vercel → **Add New → Project** → importa este repositorio. Vercel detecta Vite solo (build `npm run build`, salida `dist`).
-2. En **Settings → Environment Variables**, agrega `VITE_API_URL` con la URL del API desplegado (por ejemplo `https://<api>.vercel.app`) y vuelve a desplegar.
+2. No hace falta configurar variables: `api.js` ya apunta al API desplegado. (Si algún día cambia la URL del API, se puede definir `VITE_API_URL` en **Settings → Environment Variables** y volver a desplegar.)
 3. `vercel.json` redirige todas las rutas a `index.html`, para que React Router funcione al recargar una página como `/mis-reservas`.
 
 ## Flujo de trabajo con Git
