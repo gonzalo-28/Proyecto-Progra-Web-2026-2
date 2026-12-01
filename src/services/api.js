@@ -3,14 +3,17 @@
 // Puerta de entrada al API REST (como api.js de la práctica del profesor).
 // Cada servicio deja de usar storageService (localStorage) y pide los datos por aquí.
 //
-// La URL del API viene de VITE_API_URL (en Vercel: Settings → Environment Variables).
-// En local, si no está definida, usa http://localhost:3005.
+// Por defecto apunta al API desplegado en Vercel (como base.js en la clase de despliegue),
+// así la web publicada funciona aunque no se configure ninguna variable.
+// Para trabajar con tu backend local, crea un archivo .env.local con
+// VITE_API_URL=http://localhost:3005 (no se sube a GitHub).
 //
 // Si el API responde con error, lanza un Error con el `message` del backend y además
 // `status`, `code` y `campos` (ver "Capas y errores" en el README del API), así los
 // formularios pueden seguir marcando cada campo como hoy.
 
-const BASE_URL = (import.meta.env.VITE_API_URL ?? 'http://localhost:3005').replace(/\/$/, '');
+const API_DESPLEGADO = 'https://proyecto-programa-web-2026-2-api.vercel.app';
+const BASE_URL = (import.meta.env.VITE_API_URL || API_DESPLEGADO).replace(/\/$/, '');
 
 const request = async (method, path, body) => {
   const headers = { 'Content-Type': 'application/json' };
