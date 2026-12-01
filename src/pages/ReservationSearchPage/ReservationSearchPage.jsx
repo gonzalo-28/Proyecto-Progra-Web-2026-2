@@ -1,9 +1,10 @@
 // src/pages/ReservationSearchPage/ReservationSearchPage.jsx
 //
 // HU-5 · Búsqueda de reservas por código, espacio o usuario (mockup 5.5).
-// Los filtros viven en la URL (?q=RSV-2026&espacio=esp_001&estado=confirmada):
+// Los filtros viven en la URL (?q=RSV-2026&espacio=1&estado=confirmada):
 // el botón Atrás, recargar y compartir el enlace conservan la búsqueda.
 
+import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import ContentLayout from '../../components/layout/ContentLayout/ContentLayout';
@@ -44,6 +45,22 @@ export default function ReservationSearchPage() {
   const { activo, cargando, datos, error } = useReservationSearch({ sedeId, ...filtros });
   const now = useNow(60000); // para mostrar "En curso"
 
+  // Espacios de la sede para el filtro "Espacio" (vienen del API).
+  const [espacioOptions, setEspacioOptions] = useState([]);
+  useEffect(() => {
+    let vigente = true;
+    obtenerEspaciosDeSede(sedeId)
+      .then((espacios) => {
+        if (vigente) setEspacioOptions(espacios);
+      })
+      .catch(() => {
+        /* sin espacios, el filtro queda vacío; la búsqueda por texto sigue funcionando */
+      });
+    return () => {
+      vigente = false;
+    };
+  }, [sedeId]);
+
   const buscar = ({ texto, espacioId, estado }) => {
     const params = {};
     if (texto) params.q = texto;
@@ -66,7 +83,7 @@ export default function ReservationSearchPage() {
       <ReservationSearchForm
         key={searchParams.toString()}
         defaultValues={filtros}
-        espacioOptions={obtenerEspaciosDeSede(sedeId)}
+        espacioOptions={espacioOptions}
         minChars={MIN_CARACTERES_BUSQUEDA}
         onSearch={buscar}
         onClear={() => setSearchParams({})}
