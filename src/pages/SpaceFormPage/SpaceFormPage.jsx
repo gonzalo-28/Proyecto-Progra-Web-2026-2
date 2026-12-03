@@ -245,7 +245,7 @@ export default function SpaceFormPage() {
             <Card className={styles.card} padding="md">
               <h2 className={styles.cardTitle}>Galería de fotografías</h2>
               <div className={styles.gallery}>
-                {photos.map((photo, index) => (
+                {photos.map((photo) => (
                   <div className={styles.photo} key={photo.id}>
                     <img
                       src={photo.url ?? imagenReferencialDelEspacio({ tipo: form.tipo })}
