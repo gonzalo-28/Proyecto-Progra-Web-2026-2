@@ -1,11 +1,13 @@
 // src/services/spaceCatalogService.js
-// Datos del catálogo del encargado. La capa queda preparada para sustituir
-// localStorage por la API en la siguiente entrega.
-
-import initialDb from '../data/db.js';
-import { getStoredData, saveStoredData } from './storageService.js';
-import { ESTADOS_RESERVA } from '../utils/reglas.js';
-import { isISODate, toISODate } from '../utils/dates.js';
+//
+// Servicio del CATÁLOGO DE ESPACIOS (HU-2). Pide los datos al API (/espacios) con api.js
+// en lugar de localStorage. Todas las funciones son async: la base y las reglas
+// (código único, estado, cancelación de reservas) viven en el servidor; ver
+// services/espacios.service.js en el repositorio del API.
+//
+// Si algo falla, api.js lanza un Error con el `message` del backend (y `code`, `campos`).
+import api from './api';
+import { aQuery, encargadoParaApi } from './operationApi';
 
 const TYPE_LABELS = {
   sala: 'Sala de estudio grupal',
@@ -21,224 +23,127 @@ const STATE_LABELS = {
   baja: 'De baja',
 };
 
-const CATALOG_ORDER = ['E-201', 'E-202', 'H-304', 'H-305', 'H-201', 'N-105', 'Q-101', 'A-410', 'A-411', 'B-102'];
+/** Hoy hay una sola sede (Campus Monterrico, id 1 en la base). */
+export const SEDE_ID = 1;
 
-function getSpacesWithSeed() {
-  const storedSpaces = getStoredData().espacios ?? [];
-  const storedById = new Map(storedSpaces.map((space) => [space.id, space]));
-  const seedIds = new Set(initialDb.espacios.map((space) => space.id));
-  const seededSpaces = initialDb.espacios.map((space) => ({
+/** Respuesta del API → forma que usan las pantallas (etiquetas y lista de fotografías). */
+function aEspacio(space) {
+  return {
     ...space,
-    ...storedById.get(space.id),
-  }));
-  const additionalSpaces = storedSpaces.filter((space) => !seedIds.has(space.id));
-
-  return [...seededSpaces, ...additionalSpaces];
+    pabellon: space.pabellon ?? space.ubicacion ?? 'Sin ubicación',
+    tipoLabel: TYPE_LABELS[space.tipo] ?? space.tipo,
+    estadoLabel: STATE_LABELS[space.estado] ?? space.estado,
+    // El API devuelve `fotos` [{ nombre, url }]; las pantallas usan { name, dataUrl }.
+    fotografias: (space.fotos ?? []).map((foto) => ({ name: foto.nombre || 'Fotografía', dataUrl: foto.url })),
+  };
 }
 
-export function getSpaceCatalogOptions() {
-  const spaces = getSpacesWithSeed();
+/** Opciones de los filtros del listado, según los espacios cargados. */
+export function getSpaceCatalogOptions(spaces = []) {
   const types = [...new Set(spaces.map((space) => space.tipo))];
   const pavilions = [...new Set(spaces.map((space) => space.pabellon).filter(Boolean))];
-
   return {
     types: types.map((value) => ({ value, label: TYPE_LABELS[value] ?? value })),
     pavilions: pavilions.map((value) => ({ value, label: value })),
   };
 }
 
-export function getCatalogSpaces() {
-  const db = getStoredData();
-  return getSpacesWithSeed().map((space) => ({
-    ...space,
-    codigo: space.codigo ?? space.id,
-    pabellon: space.pabellon ?? space.ubicacion ?? 'Sin ubicación',
-    tipoLabel: TYPE_LABELS[space.tipo] ?? space.tipo,
-    estadoLabel: STATE_LABELS[space.estado] ?? space.estado,
-    reservasVigentes: contarReservasVigentes(db, space.id),
-  })).sort((left, right) => {
-    const leftIndex = CATALOG_ORDER.indexOf(left.codigo);
-    const rightIndex = CATALOG_ORDER.indexOf(right.codigo);
-    return (leftIndex === -1 ? CATALOG_ORDER.length : leftIndex) - (rightIndex === -1 ? CATALOG_ORDER.length : rightIndex);
-  });
+/** Todos los espacios de la sede, con equipamiento, horario y reservas vigentes. */
+export async function getCatalogSpaces() {
+  const spaces = await api.get(`/espacios${aQuery({ sedeId: SEDE_ID })}`);
+  return spaces.map(aEspacio);
 }
 
-export function createCatalogSpace(space) {
-  const db = getStoredData();
-  const newSpace = {
-    id: `esp_${Date.now()}`,
-    ...space,
-    reservasVigentes: 0,
-    estado: 'disponible',
+/** Un espacio por id numérico. Lanza el error 404 del API si no existe. */
+export async function getCatalogSpace(spaceId) {
+  return aEspacio(await api.get(`/espacios/${encodeURIComponent(spaceId)}`));
+}
+
+/** Un espacio por id numérico o por código ('H-304'), como llega desde la URL. */
+export async function getCatalogSpaceByRef(ref) {
+  if (/^\d+$/.test(String(ref))) return getCatalogSpace(ref);
+  const spaces = await getCatalogSpaces();
+  const found = spaces.find((space) => space.codigo.toLowerCase() === String(ref).toLowerCase());
+  if (!found) throw Object.assign(new Error('El espacio no existe.'), { status: 404, code: 'NO_ENCONTRADO' });
+  return found;
+}
+
+/** Los campos del formulario → body del API (sin ids de texto ni datos calculados). */
+function aBody(encargadoId, space) {
+  const body = {
+    encargadoId,
+    codigo: space.codigo,
+    nombre: space.nombre,
+    tipo: space.tipo,
+    capacidad: space.capacidad,
+    sedeId: SEDE_ID,
+    pabellon: space.pabellon,
+    piso: space.piso,
+    ubicacion: space.ubicacion,
+    descripcion: space.descripcion,
   };
-  db.espacios = [...(db.espacios ?? []), newSpace];
-  if (!saveStoredData(db)) throw new Error('El navegador no pudo guardar el espacio.');
-  return newSpace;
+  // Solo se mandan las fotos si el formulario las maneja (Datos generales no las toca).
+  // El API reemplaza la lista completa: la primera queda como foto principal.
+  if (space.fotografias) {
+    body.fotos = space.fotografias
+      .filter((photo) => photo?.dataUrl)
+      .map((photo) => ({ nombre: photo.name, url: photo.dataUrl }));
+  }
+  return body;
 }
 
-export function updateCatalogSpace(spaceId, changes) {
-  const db = getStoredData();
-  const spaces = db.espacios ?? [];
-  const existing = spaces.find((space) => String(space.id) === String(spaceId));
-  let updatedSpaces;
-
-  if (existing) {
-    updatedSpaces = spaces.map((space) => (
-      String(space.id) === String(spaceId) ? { ...space, ...changes } : space
-    ));
-  } else {
-    const seed = getSpacesWithSeed().find((space) => String(space.id) === String(spaceId));
-    if (!seed) throw new Error('No se encontró el espacio que intentas actualizar.');
-    updatedSpaces = [...spaces, { ...seed, ...changes }];
-  }
-
-  db.espacios = updatedSpaces;
-  if (!saveStoredData(db)) throw new Error('El navegador no pudo guardar los cambios.');
-  return updatedSpaces.find((space) => String(space.id) === String(spaceId));
+export async function createCatalogSpace(space, usuarioId) {
+  const encargadoId = await encargadoParaApi(usuarioId);
+  return aEspacio(await api.post('/espacios', aBody(encargadoId, space)));
 }
 
-export function saveCatalogSpaceEquipment(spaceId, equipamiento) {
-  const db = getStoredData();
-  const spaceExists = (db.espacios ?? []).some((space) => space.id === spaceId);
-  if (!spaceExists) throw new Error('No se encontró el espacio que intentas actualizar.');
-
-  db.espacios = (db.espacios ?? []).map((space) => (
-    space.id === spaceId ? { ...space, equipamiento } : space
-  ));
-  if (!saveStoredData(db)) throw new Error('El navegador no pudo guardar los cambios.');
-  return db.espacios.find((space) => space.id === spaceId);
+export async function updateCatalogSpace(spaceId, changes, usuarioId) {
+  const encargadoId = await encargadoParaApi(usuarioId);
+  return aEspacio(await api.put(`/espacios/${encodeURIComponent(spaceId)}`, aBody(encargadoId, changes)));
 }
 
-export function saveCatalogSpaceSchedule(spaceId, horarioAtencion) {
-  const horarioFijo = { ...horarioAtencion, duracion: 60 };
-  const db = getStoredData();
-  let spaces = db.espacios ?? [];
-  const existing = spaces.find((space) => String(space.id) === String(spaceId));
-
-  if (existing) {
-    spaces = spaces.map((space) => (
-      String(space.id) === String(spaceId) ? { ...space, horarioAtencion: horarioFijo } : space
-    ));
-  } else {
-    const seed = initialDb.espacios.find((space) => String(space.id) === String(spaceId));
-    if (!seed) throw new Error('No se encontró el espacio que intentas actualizar.');
-    spaces = [...spaces, { ...seed, horarioAtencion: horarioFijo }];
-  }
-
-  db.espacios = spaces;
-  if (!saveStoredData(db)) throw new Error('El navegador no pudo guardar los cambios.');
-  return spaces.find((space) => String(space.id) === String(spaceId));
+export async function saveCatalogSpaceEquipment(spaceId, equipamiento, usuarioId) {
+  const encargadoId = await encargadoParaApi(usuarioId);
+  return aEspacio(await api.put(`/espacios/${encodeURIComponent(spaceId)}/equipamiento`, {
+    encargadoId,
+    equipamiento: equipamiento.map(({ nombre, cantidad }) => ({ nombre, cantidad })),
+  }));
 }
 
-export function updateCatalogSpaceStatus(spaceId, estado, motivoEstado, { fechaRestablecimiento = '', encargadoId = null, ahora = new Date() } = {}) {
-  const db = getStoredData();
-  let spaces = db.espacios ?? [];
-  const existing = spaces.find((space) => String(space.id) === String(spaceId));
-
-  if (!existing && !initialDb.espacios.some((space) => String(space.id) === String(spaceId))) {
-    throw new Error('No se encontró el espacio que intentas actualizar.');
-  }
-  if (!['disponible', 'mantenimiento', 'baja'].includes(estado)) {
-    throw new Error('El estado seleccionado no es válido.');
-  }
-
-  const motivo = String(motivoEstado ?? '').trim();
-  if (estado !== 'disponible' && motivo.length < 5) {
-    throw new Error('Describe el motivo del cambio de estado con al menos 5 caracteres.');
-  }
-
-  const hoy = toISODate(ahora);
-  if (estado === 'mantenimiento') {
-    if (!isISODate(fechaRestablecimiento) || fechaRestablecimiento <= hoy) {
-      throw new Error('Indica una fecha de restablecimiento posterior a hoy.');
-    }
-  }
-
-  const encargado = (db.usuarios ?? []).find((user) => String(user.id) === String(encargadoId));
-  const canceladas = new Set();
-  if (estado === 'mantenimiento' || estado === 'baja') {
-    const bloques = new Map((db.bloquesHorarios ?? []).map((bloque) => [String(bloque.id), bloque]));
-    const fechaMarca = ahora.toISOString();
-    const motivoVisible = estado === 'mantenimiento'
-      ? `Mantenimiento: ${motivo}. Restablecimiento estimado: ${fechaRestablecimiento}.`
-      : `Espacio dado de baja: ${motivo}.`;
-
-    db.reservas = (db.reservas ?? []).map((reserva) => {
-      if (String(reserva.espacioId) !== String(spaceId) || reserva.estado !== ESTADOS_RESERVA.confirmada) return reserva;
-      const bloque = bloques.get(String(reserva.bloqueId));
-      if (!bloque || new Date(`${reserva.fecha}T${bloque.horaFin}:00`).getTime() <= ahora.getTime()) return reserva;
-      // La fecha de restablecimiento es el primer día que podría volver a operar.
-      if (estado === 'mantenimiento' && reserva.fecha >= fechaRestablecimiento) return reserva;
-
-      canceladas.add(String(reserva.id));
-      return {
-        ...reserva,
-        estado: ESTADOS_RESERVA.cancelada,
-        cancelacion: {
-          fecha: fechaMarca,
-          porUsuarioId: encargado?.id ?? encargadoId,
-          porRol: 'encargado',
-          motivo: motivoVisible,
-          motivoCodigo: estado === 'mantenimiento' ? 'mantenimiento_espacio' : 'baja_espacio',
-          detalle: motivo,
-          tardia: false,
-        },
-        historial: [...(reserva.historial ?? []), {
-          tipo: 'cancelada',
-          fecha: fechaMarca,
-          actor: encargado ? [encargado.nombres, encargado.apellidos].filter(Boolean).join(' ') : 'Encargado',
-        }],
-      };
-    });
-  }
-
-  if (existing) {
-    spaces = spaces.map((space) => (
-      String(space.id) === String(spaceId)
-        ? {
-            ...space,
-            estado,
-            motivoEstado: estado === 'disponible' ? '' : motivo,
-            fechaRestablecimiento: estado === 'mantenimiento' ? fechaRestablecimiento : null,
-            fechaBaja: estado === 'baja' ? ahora.toISOString() : null,
-          }
-        : space
-    ));
-  } else {
-    const seed = initialDb.espacios.find((space) => String(space.id) === String(spaceId));
-    spaces = [...spaces, {
-      ...seed,
-      estado,
-      motivoEstado: estado === 'disponible' ? '' : motivo,
-      fechaRestablecimiento: estado === 'mantenimiento' ? fechaRestablecimiento : null,
-      fechaBaja: estado === 'baja' ? ahora.toISOString() : null,
-    }];
-  }
-
-  db.espacios = spaces;
-  if (!saveStoredData(db)) throw new Error('El navegador no pudo guardar los cambios.');
-  return { ...spaces.find((space) => String(space.id) === String(spaceId)), reservasCanceladas: canceladas.size };
+export async function saveCatalogSpaceSchedule(spaceId, horarioAtencion, usuarioId) {
+  const encargadoId = await encargadoParaApi(usuarioId);
+  return aEspacio(await api.put(`/espacios/${encodeURIComponent(spaceId)}/horario`, {
+    encargadoId,
+    duracion: horarioAtencion.duracion,
+    dias: horarioAtencion.dias.map(({ id, enabled, open, close }) => ({ id, enabled, open, close })),
+  }));
 }
 
-function contarReservasVigentes(db, spaceId, ahora = new Date(), antesDe = null) {
-  const bloques = new Map((db.bloquesHorarios ?? []).map((bloque) => [String(bloque.id), bloque]));
-  return (db.reservas ?? []).filter((reserva) => {
-    if (String(reserva.espacioId) !== String(spaceId)) return false;
-    if (reserva.estado !== ESTADOS_RESERVA.confirmada) return false;
-    const bloque = bloques.get(String(reserva.bloqueId));
-    if (!bloque) return false;
-    if (antesDe && reserva.fecha >= antesDe) return false;
-    return new Date(`${reserva.fecha}T${bloque.horaFin}:00`).getTime() > ahora.getTime();
-  }).length;
+/**
+ * Cambia el estado (disponible, mantenimiento o baja). Si no es "disponible", el API
+ * cancela las reservas futuras; la respuesta trae `reservasCanceladas`.
+ */
+export async function updateCatalogSpaceStatus(spaceId, estado, motivo, { fechaRestablecimiento = '', encargadoId } = {}) {
+  const idEncargado = await encargadoParaApi(encargadoId);
+  return aEspacio(await api.put(`/espacios/${encodeURIComponent(spaceId)}/estado`, {
+    encargadoId: idEncargado,
+    estado,
+    motivo,
+    fechaRestablecimiento: estado === 'mantenimiento' ? fechaRestablecimiento : undefined,
+  }));
 }
 
-export function getActiveSpaceReservationCount(spaceId, antesDe = null) {
-  return contarReservasVigentes(getStoredData(), spaceId, new Date(), antesDe);
-}
-
-/** Baja lógica: cancela reservas futuras, conserva el espacio y su historial. */
-export function retireCatalogSpace(spaceId, reason, encargadoId = null) {
-  const cleanReason = String(reason ?? '').trim();
-  if (cleanReason.length < 5) throw new Error('Describe el motivo de la baja con al menos 5 caracteres.');
-  return updateCatalogSpaceStatus(spaceId, 'baja', cleanReason, { encargadoId });
+/**
+ * Cuántas reservas confirmadas vigentes se cancelarían al cambiar el estado (para avisar
+ * en el modal). Con `antesDe` ('YYYY-MM-DD') solo cuenta las anteriores a esa fecha.
+ */
+export async function getActiveSpaceReservationCount(spaceId, antesDe = null) {
+  const { resultados } = await api.get(`/operacion/reservas${aQuery({
+    sedeId: SEDE_ID, espacioId: spaceId, estado: 'confirmada',
+  })}`);
+  const ahora = Date.now();
+  return resultados.filter((reserva) => (
+    new Date(`${reserva.fecha}T${reserva.horaFin}:00`).getTime() > ahora
+    && (!antesDe || reserva.fecha < antesDe)
+  )).length;
 }

@@ -6,7 +6,9 @@ import Card from '../../components/ui/Card/Card';
 import Select from '../../components/ui/Select/Select';
 import TextField from '../../components/ui/TextField/TextField';
 import ContentLayout from '../../components/layout/ContentLayout/ContentLayout';
-import { getCatalogSpaces, saveCatalogSpaceEquipment } from '../../services/spaceCatalogService';
+import useCarga from '../../hooks/useCarga';
+import { useAuth } from '../../context/AuthContext';
+import { getCatalogSpace, saveCatalogSpaceEquipment } from '../../services/spaceCatalogService';
 import SpaceStatusModal from '../../components/features/spaces/SpaceStatusModal';
 import styles from './SpaceEquipmentPage.module.css';
 
@@ -25,8 +27,15 @@ function normalizeEquipment(space) {
 
 export default function SpaceEquipmentPage() {
   const { spaceId } = useParams();
+  const { data: space, error, cargando } = useCarga(() => getCatalogSpace(spaceId), spaceId);
+  if (cargando) return <ContentLayout screen="spaceEquipment" spacing="none"><p role="status">Cargando espacio…</p></ContentLayout>;
+  if (error || !space) return <Navigate to="/encargado/espacios" replace />;
+  return <SpaceEquipmentContent key={space.id} space={space} />;
+}
+
+function SpaceEquipmentContent({ space }) {
   const location = useLocation();
-  const space = useMemo(() => getCatalogSpaces().find((item) => item.id === spaceId), [spaceId]);
+  const { usuario } = useAuth();
   const originalEquipment = useMemo(() => (space ? normalizeEquipment(space) : []), [space]);
   const [equipment, setEquipment] = useState(originalEquipment);
   const [spaceStatus, setSpaceStatus] = useState(space?.estado ?? 'disponible');
@@ -36,10 +45,6 @@ export default function SpaceEquipmentPage() {
   const [quantity, setQuantity] = useState('2');
   const [notice, setNotice] = useState('');
   const [saveError, setSaveError] = useState(false);
-
-  if (!space) {
-    return <Navigate to="/encargado/espacios" replace />;
-  }
 
   const statusLabels = { disponible: 'Disponible', mantenimiento: 'Mantenimiento', baja: 'De baja' };
 
@@ -55,14 +60,15 @@ export default function SpaceEquipmentPage() {
     setNotice('');
   };
 
-  const saveEquipment = () => {
+  const saveEquipment = async () => {
     try {
-      saveCatalogSpaceEquipment(space.id, equipment.map(({ nombre, cantidad }) => ({ nombre, cantidad })));
+      const saved = await saveCatalogSpaceEquipment(space.id, equipment, usuario?.id);
+      setEquipment(normalizeEquipment(saved));
       setSaveError(false);
       setNotice('El equipamiento se guardó correctamente.');
-    } catch {
+    } catch (error) {
       setSaveError(true);
-      setNotice('No se pudo guardar el equipamiento. Inténtalo nuevamente.');
+      setNotice(error.message || 'No se pudo guardar el equipamiento. Inténtalo nuevamente.');
     }
   };
 

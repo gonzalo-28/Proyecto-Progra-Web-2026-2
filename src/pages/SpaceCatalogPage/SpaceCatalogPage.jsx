@@ -8,6 +8,7 @@ import Card from '../../components/ui/Card/Card';
 import Select from '../../components/ui/Select/Select';
 import TextField from '../../components/ui/TextField/TextField';
 import ContentLayout from '../../components/layout/ContentLayout/ContentLayout';
+import useCarga from '../../hooks/useCarga';
 import { getCatalogSpaces, getSpaceCatalogOptions } from '../../services/spaceCatalogService';
 import styles from './SpaceCatalogPage.module.css';
 
@@ -22,8 +23,9 @@ function FilterChip({ children, onRemove, label }) {
 export default function SpaceCatalogPage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const spaces = getCatalogSpaces();
-  const options = getSpaceCatalogOptions();
+  const { data, error, cargando } = useCarga(getCatalogSpaces, 'catalogo');
+  const spaces = data ?? [];
+  const options = getSpaceCatalogOptions(spaces);
   const [search, setSearch] = useState('');
   const [type, setType] = useState('');
   const [state, setState] = useState('');
@@ -71,11 +73,13 @@ export default function SpaceCatalogPage() {
         <header className={styles.header}>
           <div>
             <h1 id="catalog-title" className={styles.title}>Espacios</h1>
-            <p className={styles.subtitle}>{spaces.length} espacios en Campus Monterrico</p>
+            <p className={styles.subtitle}>{cargando ? 'Cargando…' : `${spaces.length} espacios en Campus Monterrico`}</p>
           </div>
           <ButtonLink to="/encargado/espacios/nuevo">＋ Nuevo espacio</ButtonLink>
         </header>
 
+        {cargando && <p className={styles.notice} role="status">Cargando espacios…</p>}
+        {error && <p className={styles.notice} role="alert">{error}</p>}
         {location.state?.notice && <p className={styles.notice} role="status">{location.state.notice}</p>}
 
         <Card className={styles.filterPanel} padding="md">
@@ -106,7 +110,7 @@ export default function SpaceCatalogPage() {
           </div>
         )}
 
-        {filteredSpaces.length > 0 ? (
+        {cargando || error ? null : filteredSpaces.length > 0 ? (
           <div className={styles.tableWrap}>
             <table className={styles.table}>
               <thead>

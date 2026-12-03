@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import Badge from '../../components/ui/Badge/Badge';
 import ButtonLink from '../../components/ui/Button/ButtonLink';
@@ -7,7 +7,8 @@ import ContentLayout from '../../components/layout/ContentLayout/ContentLayout';
 import campusMap from '../../assets/espacios/mapa-campus.svg';
 import { rutaDisponibilidad } from '../../components/routes/rutasEspacios';
 import { obtenerDisponibilidadSemanal } from '../../services/availabilityService';
-import { getCatalogSpaces } from '../../services/spaceCatalogService';
+import useCarga from '../../hooks/useCarga';
+import { getCatalogSpaceByRef } from '../../services/spaceCatalogService';
 import { formatDate } from '../../utils/dates';
 import { HORARIO_POR_DEFECTO, normalizarEquipamiento } from '../../utils/disponibilidad';
 import { imagenReferencialDelEspacio } from '../../utils/imagenEspacio';
@@ -97,8 +98,13 @@ function groupedSchedule(days) {
 
 export default function PublicSpaceDetailPage() {
   const { spaceId } = useParams();
-  const space = useMemo(() => getCatalogSpaces().find((item) => String(item.id) === String(spaceId)
-    || item.codigo.toLowerCase() === String(spaceId).toLowerCase()), [spaceId]);
+  const { data: space, error, cargando } = useCarga(() => getCatalogSpaceByRef(spaceId), spaceId);
+  if (cargando) return <ContentLayout screen="publicSpaces" spacing="none"><p role="status">Cargando espacio…</p></ContentLayout>;
+  if (error || !space) return <Navigate to="/espacios" replace />;
+  return <PublicSpaceDetailContent key={space.id} space={space} />;
+}
+
+function PublicSpaceDetailContent({ space }) {
   const [availability, setAvailability] = useState(null);
 
   useEffect(() => {
@@ -122,8 +128,6 @@ export default function PublicSpaceDetailPage() {
       active = false;
     };
   }, [space]);
-
-  if (!space) return <Navigate to="/espacios" replace />;
 
   const equipment = getEquipment(space);
   const galleryImages = getGalleryImages(space);

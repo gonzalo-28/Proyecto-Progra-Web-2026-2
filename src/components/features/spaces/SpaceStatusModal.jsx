@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Button from '../../ui/Button/Button';
 import Modal from '../../ui/Modal/Modal';
 import TextArea from '../../ui/TextArea/TextArea';
@@ -23,12 +23,21 @@ export default function SpaceStatusModal({ space, onClose, onSaved }) {
   const [restorationDate, setRestorationDate] = useState(space.fechaRestablecimiento ?? '');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [reservationsToCancel, setReservationsToCancel] = useState(0);
   const isDestructive = status !== 'disponible';
-  const reservationsToCancel = status === 'mantenimiento'
-    ? getActiveSpaceReservationCount(space.id, restorationDate || null)
-    : status === 'baja' ? getActiveSpaceReservationCount(space.id) : 0;
 
-  const save = () => {
+  // Cuántas reservas se cancelarían: se pregunta al API cuando cambia el estado o la fecha.
+  useEffect(() => {
+    if (status === 'disponible') return undefined;
+    let active = true;
+    const antesDe = status === 'mantenimiento' ? (restorationDate || null) : null;
+    getActiveSpaceReservationCount(space.id, antesDe)
+      .then((count) => { if (active) setReservationsToCancel(count); })
+      .catch(() => { if (active) setReservationsToCancel(0); });
+    return () => { active = false; };
+  }, [space.id, status, restorationDate]);
+
+  const save = async () => {
     if (isDestructive && reason.trim().length < 5) {
       setError('Describe el motivo con al menos 5 caracteres.');
       return;
@@ -39,7 +48,7 @@ export default function SpaceStatusModal({ space, onClose, onSaved }) {
     }
     setSaving(true);
     try {
-      const updated = updateCatalogSpaceStatus(space.id, status, reason.trim(), {
+      const updated = await updateCatalogSpaceStatus(space.id, status, reason.trim(), {
         fechaRestablecimiento: restorationDate,
         encargadoId: usuario?.id,
       });
