@@ -1,10 +1,12 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import Button from '../../components/ui/Button/Button';
 import Card from '../../components/ui/Card/Card';
 import Select from '../../components/ui/Select/Select';
 import TextField from '../../components/ui/TextField/TextField';
 import ContentLayout from '../../components/layout/ContentLayout/ContentLayout';
+import useCarga from '../../hooks/useCarga';
+import { useAuth } from '../../context/AuthContext';
 import { getCatalogSpaces, updateCatalogSpace } from '../../services/spaceCatalogService';
 import styles from './SpaceGeneralDataPage.module.css';
 
@@ -20,10 +22,17 @@ const FLOORS = Array.from({ length: 8 }, (_, index) => String(index + 1));
 
 export default function SpaceGeneralDataPage() {
   const { spaceId } = useParams();
+  const { data: spaces, error, cargando } = useCarga(getCatalogSpaces, 'catalogo');
+  if (cargando) return <ContentLayout screen="spaceEquipment" spacing="none"><p role="status">Cargando espacio…</p></ContentLayout>;
+  const space = spaces?.find((item) => String(item.id) === String(spaceId));
+  if (error || !space) return <Navigate to="/encargado/espacios" replace />;
+  return <SpaceGeneralDataContent key={space.id} space={space} spaces={spaces} />;
+}
+
+function SpaceGeneralDataContent({ space, spaces }) {
   const navigate = useNavigate();
-  const spaces = useMemo(() => getCatalogSpaces(), []);
-  const space = spaces.find((item) => String(item.id) === String(spaceId));
-  const [form, setForm] = useState(() => space ? ({
+  const { usuario } = useAuth();
+  const [form, setForm] = useState(() => ({
     codigo: space.codigo ?? '',
     nombre: space.nombre ?? '',
     tipo: space.tipo ?? '',
@@ -31,11 +40,9 @@ export default function SpaceGeneralDataPage() {
     piso: String(space.piso ?? 1),
     capacidad: String(space.capacidad ?? ''),
     descripcion: space.descripcion ?? '',
-  }) : {});
+  }));
   const [submitted, setSubmitted] = useState(false);
   const [saveError, setSaveError] = useState('');
-
-  if (!space) return <Navigate to="/encargado/espacios" replace />;
 
   const change = (field) => (event) => setForm((current) => ({ ...current, [field]: event.target.value }));
   const normalizedCode = form.codigo.trim().toLocaleUpperCase('es');
@@ -52,23 +59,22 @@ export default function SpaceGeneralDataPage() {
   };
   const errorCount = Object.values(errors).filter(Boolean).length;
 
-  const save = (event) => {
+  const save = async (event) => {
     event.preventDefault();
     setSubmitted(true);
     if (errorCount) return;
     setSaveError('');
     try {
-      updateCatalogSpace(space.id, {
+      await updateCatalogSpace(space.id, {
         codigo: normalizedCode,
         nombre: form.nombre.trim(),
         tipo: form.tipo,
         capacidad: Number(form.capacidad),
-        sedeId: 'sede_central',
         pabellon: form.pabellon,
         piso: Number(form.piso),
         ubicacion: `${form.pabellon}, piso ${form.piso}`,
         descripcion: form.descripcion.trim(),
-      });
+      }, usuario?.id);
       navigate('/encargado/espacios', { state: { notice: 'Datos generales guardados correctamente.' } });
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : 'No se pudieron guardar los cambios. Inténtalo nuevamente.');

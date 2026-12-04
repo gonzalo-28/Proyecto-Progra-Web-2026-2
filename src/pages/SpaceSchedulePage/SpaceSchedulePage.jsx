@@ -5,7 +5,9 @@ import Card from '../../components/ui/Card/Card';
 import Select from '../../components/ui/Select/Select';
 import TextField from '../../components/ui/TextField/TextField';
 import ContentLayout from '../../components/layout/ContentLayout/ContentLayout';
-import { getCatalogSpaces, saveCatalogSpaceSchedule } from '../../services/spaceCatalogService';
+import useCarga from '../../hooks/useCarga';
+import { useAuth } from '../../context/AuthContext';
+import { getCatalogSpace, saveCatalogSpaceSchedule } from '../../services/spaceCatalogService';
 import styles from './SpaceSchedulePage.module.css';
 
 const DAYS = [
@@ -57,14 +59,19 @@ function getBlocks(day, duration) {
 
 export default function SpaceSchedulePage() {
   const { spaceId } = useParams();
-  const space = useMemo(() => getCatalogSpaces().find((item) => String(item.id) === String(spaceId)), [spaceId]);
-  const initial = useMemo(() => (space ? getDefaultSchedule(space) : null), [space]);
-  const [days, setDays] = useState(() => initial?.dias ?? []);
-  const [duration, setDuration] = useState(() => String(initial?.duracion ?? 60));
+  const { data: space, error, cargando } = useCarga(() => getCatalogSpace(spaceId), spaceId);
+  if (cargando) return <ContentLayout screen="spaceEquipment" spacing="none"><p role="status">Cargando horario…</p></ContentLayout>;
+  if (error || !space) return <Navigate to="/encargado/espacios" replace />;
+  return <SpaceScheduleContent key={space.id} space={space} />;
+}
+
+function SpaceScheduleContent({ space }) {
+  const { usuario } = useAuth();
+  const initial = useMemo(() => getDefaultSchedule(space), [space]);
+  const [days, setDays] = useState(() => initial.dias);
+  const [duration, setDuration] = useState(() => String(initial.duracion));
   const [notice, setNotice] = useState('');
   const [saveError, setSaveError] = useState(false);
-
-  if (!space) return <Navigate to="/encargado/espacios" replace />;
 
   const selectedDay = days.find((day) => day.enabled) ?? days[0];
   const previewBlocks = getBlocks(selectedDay, Number(duration));
@@ -76,7 +83,7 @@ export default function SpaceSchedulePage() {
     setNotice('');
   };
 
-  const saveSchedule = () => {
+  const saveSchedule = async () => {
     const invalid = days.some((day) => day.enabled && (
       !day.open || !day.close
       || toMinutes(day.close) <= toMinutes(day.open)
@@ -92,12 +99,12 @@ export default function SpaceSchedulePage() {
     }
 
     try {
-      saveCatalogSpaceSchedule(space.id, { dias: days, duracion: Number(duration) });
+      await saveCatalogSpaceSchedule(space.id, { dias: days, duracion: Number(duration) }, usuario?.id);
       setSaveError(false);
       setNotice('El horario de atención se guardó correctamente.');
-    } catch {
+    } catch (error) {
       setSaveError(true);
-      setNotice('No se pudo guardar el horario. Inténtalo nuevamente.');
+      setNotice(error.message || 'No se pudo guardar el horario. Inténtalo nuevamente.');
     }
   };
 

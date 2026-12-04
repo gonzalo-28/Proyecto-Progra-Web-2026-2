@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import Button from '../../components/ui/Button/Button';
 import ButtonLink from '../../components/ui/Button/ButtonLink';
@@ -6,6 +6,8 @@ import Card from '../../components/ui/Card/Card';
 import Select from '../../components/ui/Select/Select';
 import TextField from '../../components/ui/TextField/TextField';
 import ContentLayout from '../../components/layout/ContentLayout/ContentLayout';
+import useCarga from '../../hooks/useCarga';
+import { useAuth } from '../../context/AuthContext';
 import { createCatalogSpace, getCatalogSpaces, updateCatalogSpace } from '../../services/spaceCatalogService';
 import { imagenReferencialDelEspacio } from '../../utils/imagenEspacio';
 import styles from './SpaceFormPage.module.css';
@@ -50,6 +52,7 @@ function toPhotos(space) {
     id: `existing-${space.id}-${index}`,
     name: typeof name === 'string' ? name : name.name ?? `foto ${index + 1}`,
     url: typeof name === 'object' ? name.dataUrl : undefined,
+    dataUrl: typeof name === 'object' ? name.dataUrl : undefined,
     placeholder: false,
     preserve: true,
   }));
@@ -78,12 +81,21 @@ async function optimizePhoto(file) {
 }
 
 export default function SpaceFormPage() {
-  const navigate = useNavigate();
   const { spaceId } = useParams();
-  const isEditing = Boolean(spaceId);
-  const fileInput = useRef(null);
-  const existingSpaces = useMemo(() => getCatalogSpaces(), []);
+  const { data: existingSpaces, error, cargando } = useCarga(getCatalogSpaces, 'catalogo');
+  if (cargando) return <ContentLayout screen="spaceForm" spacing="none"><p role="status">Cargando…</p></ContentLayout>;
+  if (error) return <Navigate to="/encargado/espacios" replace />;
   const existingSpace = existingSpaces.find((space) => String(space.id) === String(spaceId));
+  if (spaceId && !existingSpace) return <Navigate to="/encargado/espacios" replace />;
+  return <SpaceFormContent key={spaceId ?? 'nuevo'} existingSpaces={existingSpaces} existingSpace={existingSpace} />;
+}
+
+function SpaceFormContent({ existingSpaces, existingSpace }) {
+  const navigate = useNavigate();
+  const { usuario } = useAuth();
+  const spaceId = existingSpace?.id;
+  const isEditing = Boolean(existingSpace);
+  const fileInput = useRef(null);
   const [form, setForm] = useState(() => toForm(existingSpace));
   const [photos, setPhotos] = useState(() => toPhotos(existingSpace));
   const [submitted, setSubmitted] = useState(false);
@@ -152,7 +164,7 @@ export default function SpaceFormPage() {
     }
   };
 
-  const submit = (event) => {
+  const submit = async (event) => {
     event.preventDefault();
     setSubmitted(true);
     if (errorCount) return;
@@ -161,7 +173,6 @@ export default function SpaceFormPage() {
       nombre: form.nombre.trim(),
       tipo: form.tipo,
       capacidad: Number(form.capacidad),
-      sedeId: 'sede_central',
       pabellon: form.pabellon,
       piso: Number(form.piso),
       ubicacion: `${form.pabellon}, piso ${form.piso}`,
@@ -172,8 +183,8 @@ export default function SpaceFormPage() {
     };
     setSaveError('');
     try {
-      if (isEditing) updateCatalogSpace(existingSpace.id, changes);
-      else createCatalogSpace({ ...changes, equipamiento: [], estado: 'disponible', reservasVigentes: 0 });
+      if (isEditing) await updateCatalogSpace(existingSpace.id, changes, usuario?.id);
+      else await createCatalogSpace(changes, usuario?.id);
       navigate('/encargado/espacios', {
         state: { notice: isEditing ? 'Cambios del espacio guardados correctamente.' : 'Espacio creado correctamente.' },
       });
@@ -181,10 +192,6 @@ export default function SpaceFormPage() {
       setSaveError(error instanceof Error ? error.message : 'No se pudieron guardar los cambios. Inténtalo nuevamente.');
     }
   };
-
-  if (isEditing && !existingSpace) {
-    return <Navigate to="/encargado/espacios" replace />;
-  }
 
   const returnTo = isEditing ? `/encargado/espacios/${existingSpace.id}/equipamiento` : '/encargado/espacios';
 
@@ -245,7 +252,7 @@ export default function SpaceFormPage() {
             <Card className={styles.card} padding="md">
               <h2 className={styles.cardTitle}>Galería de fotografías</h2>
               <div className={styles.gallery}>
-                {photos.map((photo, index) => (
+                {photos.map((photo) => (
                   <div className={styles.photo} key={photo.id}>
                     <img
                       src={photo.url ?? imagenReferencialDelEspacio({ tipo: form.tipo })}

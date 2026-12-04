@@ -1,6 +1,5 @@
 // src/pages/LandingPage/LandingPage.jsx
 
-import { useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
 import ContentLayout from '../../components/layout/ContentLayout/ContentLayout';
@@ -8,11 +7,8 @@ import ImagePlaceholder from '../../components/ui/ImagePlaceholder/ImagePlacehol
 import SpaceSearchForm from '../../components/features/spaces/SpaceSearchForm';
 import SpaceCard from '../../components/features/spaces/SpaceCard';
 import InfoStrip from '../../components/features/spaces/InfoStrip';
-import {
-  getFeaturedSpaces,
-  getSedeOptions,
-  getSpaceTypeOptions,
-} from '../../services/spaceService';
+import useCarga from '../../hooks/useCarga';
+import { getFeaturedSpaces, getSearchOptions } from '../../services/spaceService';
 import { toISODate } from '../../utils/dates';
 
 import styles from './LandingPage.module.css';
@@ -38,10 +34,12 @@ const USAGE_RULES = [
 export default function LandingPage() {
   const navigate = useNavigate();
 
-  // Los datos salen de db.js a través de spaceService.
-  const sedeOptions = useMemo(() => getSedeOptions(), []);
-  const typeOptions = useMemo(() => getSpaceTypeOptions(), []);
-  const featuredSpaces = useMemo(() => getFeaturedSpaces(toISODate()), []);
+  // Los datos vienen del API a través de spaceService.
+  const { data: opciones } = useCarga(getSearchOptions, 'opciones');
+  const { data: destacados } = useCarga(() => getFeaturedSpaces(toISODate()), 'destacados');
+  const sedeOptions = opciones?.sedeOptions ?? [];
+  const typeOptions = opciones?.typeOptions ?? [];
+  const featuredSpaces = destacados ?? [];
 
   // Lleva los filtros al catálogo como parámetros de la URL.
   const handleSearch = ({ sede, type, date }) => {
