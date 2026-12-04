@@ -56,7 +56,9 @@ export default function IncidenciasPage() {
     let activo = true; // descarta respuestas viejas si los filtros cambian rápido
     const consulta = JSON.parse(clave);
     Promise.all([
-      consulta.esEncargado ? listarIncidencias(consulta.filtros) : listarMisIncidencias(consulta.usuarioId),
+      consulta.esEncargado
+  ? listarIncidencias(consulta.filtros, consulta.usuarioId)
+  : listarMisIncidencias(consulta.usuarioId),
       obtenerCatalogoIncidencias(),
     ])
       .then(([lista, catalogo]) => {
@@ -106,7 +108,7 @@ export default function IncidenciasPage() {
     setError(''); setAviso(''); setProcesando(incidencia.id);
     try {
       await actualizarEstado(incidencia.id, usuario, estado, soluciones[incidencia.id] ?? incidencia.solucion);
-      setAviso(`Incidencia ${incidencia.id}: estado actualizado a ${etiquetaEstado(estado).toLowerCase()}.`);
+      setAviso(`Incidencia ${incidencia.codigo ?? incidencia.id}: estado actualizado a ${etiquetaEstado(estado).toLowerCase()}.`);
       setVersion((n) => n + 1);
     } catch (err) { setError(err.message); }
     finally { setProcesando(''); }
@@ -153,9 +155,9 @@ export default function IncidenciasPage() {
         ) : (
           <div className={styles.cards}>
             {incidencias.map((incidencia) => (
-              <article className={styles.card} key={incidencia.id}>
+              <article className={styles.card} key={incidencia.codigo ?? incidencia.id}>
                 <header className={styles.cardHeader}>
-                  <div><span className={styles.code}>{incidencia.id}</span><h3 className={styles.cardTitle}>{incidencia.espacio?.codigo} · {incidencia.espacio?.nombre ?? 'Espacio eliminado'}</h3></div>
+                  <div><span className={styles.code}>{incidencia.codigo ?? incidencia.id}</span><h3 className={styles.cardTitle}>{incidencia.espacio?.codigo} · {incidencia.espacio?.nombre ?? 'Espacio eliminado'}</h3></div>
                   <StatusTag tone={tonoEstado(incidencia.estado)}>{etiquetaEstado(incidencia.estado)}</StatusTag>
                 </header>
                 <div className={styles.meta}><span>{textoTipo(incidencia.tipo)}</span><span>Detectada: {fechaHora(incidencia.detectadaEn)}</span>{esEncargado && <span>Reportó: {incidencia.reportante}</span>}</div>
