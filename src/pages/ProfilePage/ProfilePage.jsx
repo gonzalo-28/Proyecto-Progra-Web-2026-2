@@ -19,9 +19,9 @@ const ERROR_USO = 'No pudimos cargar tu uso de la semana. Inténtalo de nuevo m�
 const diaMes = (fechaISO) => fechaISO.split('-').reverse().slice(0, 2).join('/');
 
 /**
- * Mi cuenta (estudiante y encargado). Es la única pieza que habla con useAuth
- * y con los servicios; los formularios reciben todo por props. "Uso de la
- * semana" solo aplica al estudiante.
+- Mi cuenta (estudiante y encargado). Es la única pieza que habla con useAuth
+- y con los servicios; los formularios reciben todo por props. "Uso de la
+- semana" solo aplica al estudiante.
  */
 export default function ProfilePage() {
   const { usuario, actualizarPerfil, cambiarContrasena } = useAuth();
@@ -31,6 +31,8 @@ export default function ProfilePage() {
   // usuario o aún no llega, la consulta está en curso.
   const [resultadoUso, setResultadoUso] = useState({ usuarioId: null, uso: null, error: false });
   const cargandoUso = esEstudiante && resultadoUso.usuarioId !== usuario.id;
+
+  const [sedes, setSedes] = useState([]);
 
   useEffect(() => {
     if (!esEstudiante) return undefined;
@@ -47,7 +49,24 @@ export default function ProfilePage() {
     };
   }, [esEstudiante, usuario.id]);
 
-  const sedeLabel = obtenerSedes().find((sede) => sede.value === usuario.sedeAsignadaId)?.label;
+  useEffect(() => {
+    if (esEstudiante) return undefined;
+    let activo = true;
+    obtenerSedes()
+      .then((lista) => {
+        if (activo) setSedes(lista);
+      })
+      .catch(() => {
+        if (activo) setSedes([]);
+      });
+    return () => {
+      activo = false;
+    };
+  }, [esEstudiante]);
+
+  const sedeLabel = sedes.find(
+    (sede) => String(sede.value) === String(usuario.sedeAsignadaId)
+  )?.label;
 
   const handleCambiarContrasena = ({ contrasenaActual, contrasenaNueva }) =>
     cambiarContrasena(contrasenaActual, contrasenaNueva);
