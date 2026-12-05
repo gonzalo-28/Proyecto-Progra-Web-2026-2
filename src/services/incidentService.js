@@ -9,11 +9,19 @@ import {
 } from './incidentApi';
 
 export const TIPOS_INCIDENCIA = [
-  { value: 'equipamiento', label: 'Equipamiento' },
-  { value: 'infraestructura', label: 'Infraestructura' },
+  { value: 'equipo_fallas', label: 'Equipo con fallas' },
   { value: 'limpieza', label: 'Limpieza' },
-  { value: 'seguridad', label: 'Seguridad' },
+  { value: 'mobiliario_danado', label: 'Mobiliario dañado' },
+  { value: 'falta_equipamiento', label: 'Falta de equipamiento' },
   { value: 'otro', label: 'Otro' },
+];
+
+// Tipos heredados: se conservan disponibles para filtrar registros anteriores.
+export const FILTROS_TIPO_INCIDENCIA = [
+  ...TIPOS_INCIDENCIA,
+  { value: 'equipamiento', label: 'Equipamiento (anterior)' },
+  { value: 'infraestructura', label: 'Infraestructura (anterior)' },
+  { value: 'seguridad', label: 'Seguridad (anterior)' },
 ];
 
 export const ESTADOS_INCIDENCIA = [
