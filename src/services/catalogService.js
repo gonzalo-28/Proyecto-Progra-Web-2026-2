@@ -1,8 +1,5 @@
 // src/services/catalogService.js
-//
-// Listas de opciones para los formularios (carreras y ciclos). Son datos de
-// apoyo de la interfaz: NO forman parte del contrato de datos compartido.
-// En la Entrega 2 se reemplaza por una llamada a la API sin tocar los componentes.
+import api from './api';
 
 const CARRERAS = [
   'Administración',
@@ -32,16 +29,18 @@ const CICLOS = [
   'Décimo',
 ];
 
-/* El valor es el id de sede del contrato de datos (sedeAsignadaId / sedeId).
-   Por ahora el contrato solo define 'sede_central'. */
-const SEDES = [{ value: 'sede_central', label: 'Campus Monterrico' }];
-
-/** @returns {{value: string, label: string}[]} */
-export const obtenerSedes = () => SEDES.map((sede) => ({ ...sede }));
+/** @returns {Promise<{value: number, label: string}[]>} */
+export const obtenerSedes = async () => {
+  const { sedes } = await api.get('/usuarios/sedes');
+  return (sedes ?? []).map((sede) => ({
+    value: Number(sede.id),
+    label: sede.nombre,
+  }));
+};
 
 /** @returns {{value: string, label: string}[]} */
 export const obtenerCarreras = () => CARRERAS.map((nombre) => ({ value: nombre, label: nombre }));
 
-/** El valor es el número de ciclo (1–10), como lo guarda el contrato. */
+/** @returns {{value: string, label: string}[]} */
 export const obtenerCiclos = () =>
   CICLOS.map((etiqueta, indice) => ({ value: String(indice + 1), label: etiqueta }));
