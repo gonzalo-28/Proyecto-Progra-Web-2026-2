@@ -57,8 +57,8 @@ export default function IncidenciasPage() {
     const consulta = JSON.parse(clave);
     Promise.all([
       consulta.esEncargado
-  ? listarIncidencias(consulta.filtros, consulta.usuarioId)
-  : listarMisIncidencias(consulta.usuarioId),
+          ? listarIncidencias(consulta.filtros, consulta.usuarioId)
+          : listarMisIncidencias(consulta.usuarioId),
       obtenerCatalogoIncidencias(),
     ])
       .then(([lista, catalogo]) => {

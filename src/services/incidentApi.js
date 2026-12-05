@@ -117,14 +117,14 @@ export function incidenciaParaVista(incidencia) {
     espacioId: espacioLocal?.id ?? incidencia.espacioId,
     reportante: [usuario?.nombres, usuario?.apellidos].filter(Boolean).join(' ') || 'Usuario',
     comentarios: [...(incidencia.comentarios ?? [])]
-  .sort((a, b) => new Date(a.fecha) - new Date(b.fecha))
-  .map((comentario) => ({
-    ...comentario,
-    texto: textoComentario(comentario),
-    autor:
-      [comentario.autor?.nombres, comentario.autor?.apellidos]
-        .filter(Boolean)
-        .join(' ') || 'Usuario',
-  })),
+      .sort((a, b) => new Date(a.fecha) - new Date(b.fecha))
+      .map((comentario) => ({
+        ...comentario,
+        texto: textoComentario(comentario),
+        autor:
+          [comentario.autor?.nombres, comentario.autor?.apellidos]
+            .filter(Boolean)
+            .join(' ') || 'Usuario',
+      })),
   };
 }
