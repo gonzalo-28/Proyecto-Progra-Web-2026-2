@@ -39,6 +39,10 @@
   min-height: 220px;
 }
 
+.heroImage {
+  border-radius: var(--radius-lg);
+}
+
 /* ---- Espacios destacados ---- */
 .featured {
   padding-top: var(--space-8);

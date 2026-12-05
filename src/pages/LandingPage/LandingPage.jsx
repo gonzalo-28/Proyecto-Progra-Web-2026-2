@@ -3,13 +3,14 @@
 import { Link, useNavigate } from 'react-router-dom';
 
 import ContentLayout from '../../components/layout/ContentLayout/ContentLayout';
-import ImagePlaceholder from '../../components/ui/ImagePlaceholder/ImagePlaceholder';
+import Photo from '../../components/ui/Photo/Photo';
 import SpaceSearchForm from '../../components/features/spaces/SpaceSearchForm';
 import SpaceCard from '../../components/features/spaces/SpaceCard';
 import InfoStrip from '../../components/features/spaces/InfoStrip';
 import useCarga from '../../hooks/useCarga';
 import { getFeaturedSpaces, getSearchOptions } from '../../services/spaceService';
 import { toISODate } from '../../utils/dates';
+import salaEstudio from '../../assets/espacios/sala-estudio.svg';
 
 import styles from './LandingPage.module.css';
 
@@ -69,7 +70,12 @@ export default function LandingPage() {
         </div>
 
         <div className={styles.heroMedia}>
-          <ImagePlaceholder label="fotografía · sala de estudio" rounded />
+          <Photo
+            src={salaEstudio}
+            alt="Ilustración referencial: sala de estudio grupal"
+            label="fotografía · sala de estudio"
+            className={styles.heroImage}
+          />
         </div>
       </section>
 
@@ -92,6 +98,8 @@ export default function LandingPage() {
                 location={space.location}
                 capacity={space.capacity}
                 freeBlocks={space.freeBlocks}
+                imageSrc={space.image}
+                imageAlt={space.imageAlt}
                 imageLabel={`foto · ${space.name}`}
                 to={`${CATALOG_PATH}/${space.id}`}
               />

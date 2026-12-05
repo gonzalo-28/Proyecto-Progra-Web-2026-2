@@ -2,7 +2,7 @@
 
 import { Link } from 'react-router-dom';
 import Card from '../../ui/Card/Card';
-import ImagePlaceholder from '../../ui/ImagePlaceholder/ImagePlaceholder';
+import Photo from '../../ui/Photo/Photo';
 import Badge from '../../ui/Badge/Badge';
 import styles from './SpaceCard.module.css';
 
@@ -28,7 +28,8 @@ function getAvailability(freeBlocks) {
  *
  * Props:
  *  - name, location ("Pabellón E"), capacity (número), freeBlocks (número)
- *  - imageLabel: texto del ImagePlaceholder ("foto E-201")
+ *  - imageSrc, imageAlt: imagen del espacio (si falta, se muestra el marcador)
+ *  - imageLabel: texto del marcador ("foto E-201")
  *  - to:         si se pasa, TODA la tarjeta es clicable hacia esa ruta
  *  - className
  */
@@ -37,6 +38,8 @@ export default function SpaceCard({
   location,
   capacity,
   freeBlocks,
+  imageSrc,
+  imageAlt,
   imageLabel,
   to,
   className,
@@ -49,7 +52,7 @@ export default function SpaceCard({
       padding="none"
       className={cx(styles.card, to && styles.linked, className)}
     >
-      <ImagePlaceholder label={imageLabel} ratio="7/2" />
+      <Photo src={imageSrc} alt={imageAlt} label={imageLabel} ratio="16/7" />
 
       <div className={styles.body}>
         <h3 className={styles.name}>
